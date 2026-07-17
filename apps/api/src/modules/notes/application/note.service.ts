@@ -3,6 +3,7 @@ import { AiRuntimePort } from "../../../shared/ports/ai-runtime.port";
 import { NOTE_CATEGORIZE_PROMPT } from "@nova/prompts";
 import { Note } from "../domain/note.entity";
 import { NotFoundError } from "../../../shared/errors/app-error";
+import { parseJSONObject } from "../../../shared/utils/json";
 
 export class NoteService {
   constructor(
@@ -88,16 +89,7 @@ export class NoteService {
         { temperature: 0.1 },
       );
 
-      let cleanResponse = response.trim();
-      if (cleanResponse.startsWith("```")) {
-        cleanResponse = cleanResponse
-          .replace(/^```json/i, "")
-          .replace(/^```/, "")
-          .replace(/```$/, "")
-          .trim();
-      }
-
-      const parsed = JSON.parse(cleanResponse);
+      const parsed = parseJSONObject<any>(response);
       if (parsed && typeof parsed === "object") {
         const category = parsed.category || "General";
         const tags = Array.isArray(parsed.tags) ? parsed.tags : [];

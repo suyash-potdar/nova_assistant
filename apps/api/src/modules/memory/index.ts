@@ -4,6 +4,8 @@ import { MongoMemoryRepository } from "./infrastructure/mongo-memory.repository"
 import { QdrantMemoryRepository } from "./infrastructure/qdrant-memory.repository";
 import { MemoryService } from "./application/memory.service";
 import { MemoryExtractor } from "./application/memory-extractor.service";
+import { ContradictionDetectorService } from "./application/contradiction-detector.service";
+import { MemoryLifecycleService } from "./application/memory-lifecycle.service";
 import { AiRuntimePort } from "../../shared/ports/ai-runtime.port";
 
 export async function registerMemoryModule(db: Db) {
@@ -17,10 +19,18 @@ export async function registerMemoryModule(db: Db) {
 
   const aiRuntime = container.resolve<AiRuntimePort>("AiRuntimePort");
 
+  const contradictionDetector = new ContradictionDetectorService(aiRuntime);
+  container.register("ContradictionDetectorService", contradictionDetector);
+
+  const lifecycleService = new MemoryLifecycleService(memoryRepo, vectorMemoryRepo);
+  container.register("MemoryLifecycleService", lifecycleService);
+
   const memoryService = new MemoryService(
     memoryRepo,
     vectorMemoryRepo,
     aiRuntime,
+    contradictionDetector,
+    lifecycleService
   );
   container.register("MemoryService", memoryService);
 
@@ -30,5 +40,6 @@ export async function registerMemoryModule(db: Db) {
 
 export * from "./application/memory.service";
 export * from "./application/memory-extractor.service";
+export * from "./application/memory-lifecycle.service";
 export * from "./domain/memory.entity";
 export * from "./presentation/memory.routes";

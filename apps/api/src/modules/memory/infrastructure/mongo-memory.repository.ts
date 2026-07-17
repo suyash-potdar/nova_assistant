@@ -7,8 +7,17 @@ interface MemoryDocument {
   userId: ObjectId;
   type: "episodic" | "preference" | "semantic";
   content: string;
-  status: "proposed" | "active";
+  status: "proposed" | "active" | "archived" | "contradiction";
   importance: number;
+  confidence: number;
+  frequency: number;
+  recency: Date;
+  source: string;
+  verificationStatus: "unverified" | "verified" | "refuted";
+  semanticLinks: {
+    targetMemoryId: ObjectId;
+    relationType: string;
+  }[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -47,14 +56,24 @@ export class MongoMemoryRepository implements MemoryRepository {
   async create(
     memory: Omit<Memory, "id" | "createdAt" | "updatedAt">,
   ): Promise<Memory> {
+    const now = new Date();
     const doc: MemoryDocument = {
       userId: new ObjectId(memory.userId),
       type: memory.type,
       content: memory.content,
       status: memory.status,
       importance: memory.importance,
-      createdAt: new Date(),
-      updatedAt: new Date(),
+      confidence: memory.confidence ?? 1.0,
+      frequency: memory.frequency ?? 1,
+      recency: memory.recency ?? now,
+      source: memory.source ?? "direct",
+      verificationStatus: memory.verificationStatus ?? "unverified",
+      semanticLinks: (memory.semanticLinks ?? []).map((l) => ({
+        targetMemoryId: new ObjectId(l.targetMemoryId),
+        relationType: l.relationType,
+      })),
+      createdAt: now,
+      updatedAt: now,
     };
     const result = await this.collection.insertOne(doc);
     return {
@@ -64,8 +83,14 @@ export class MongoMemoryRepository implements MemoryRepository {
       content: memory.content,
       status: memory.status,
       importance: memory.importance,
-      createdAt: doc.createdAt,
-      updatedAt: doc.updatedAt,
+      confidence: doc.confidence,
+      frequency: doc.frequency,
+      recency: doc.recency,
+      source: doc.source,
+      verificationStatus: doc.verificationStatus,
+      semanticLinks: memory.semanticLinks ?? [],
+      createdAt: now,
+      updatedAt: now,
     };
   }
 
@@ -85,6 +110,26 @@ export class MongoMemoryRepository implements MemoryRepository {
     );
   }
 
+  async update(
+    id: string,
+    updates: Partial<Omit<Memory, "id" | "userId" | "createdAt" | "updatedAt">>,
+  ): Promise<void> {
+    if (!ObjectId.isValid(id)) return;
+
+    const mongoUpdates: any = { ...updates };
+    if (updates.semanticLinks) {
+      mongoUpdates.semanticLinks = updates.semanticLinks.map((l) => ({
+        targetMemoryId: new ObjectId(l.targetMemoryId),
+        relationType: l.relationType,
+      }));
+    }
+
+    await this.collection.updateOne(
+      { _id: new ObjectId(id) },
+      { $set: { ...mongoUpdates, updatedAt: new Date() } },
+    );
+  }
+
   async delete(id: string): Promise<void> {
     if (!ObjectId.isValid(id)) return;
     await this.collection.deleteOne({ _id: new ObjectId(id) });
@@ -98,6 +143,15 @@ export class MongoMemoryRepository implements MemoryRepository {
       content: doc.content,
       status: doc.status,
       importance: doc.importance,
+      confidence: doc.confidence ?? 1.0,
+      frequency: doc.frequency ?? 1,
+      recency: doc.recency ?? doc.createdAt,
+      source: doc.source ?? "direct",
+      verificationStatus: doc.verificationStatus ?? "unverified",
+      semanticLinks: (doc.semanticLinks ?? []).map((l) => ({
+        targetMemoryId: l.targetMemoryId.toString(),
+        relationType: l.relationType,
+      })),
       createdAt: doc.createdAt,
       updatedAt: doc.updatedAt,
     };

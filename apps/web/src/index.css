@@ -1489,3 +1489,193 @@ h1, h2, h3, h4 {
   gap: 12px;
 }
 
+/* Memory OS Timeline & Linker Styling */
+.memory-timeline-container {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 120px);
+}
+
+.memory-select-filter {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 0.875rem;
+  font-family: var(--font-sans);
+  cursor: pointer;
+}
+
+.memory-select-filter:focus {
+  outline: none;
+  border-color: var(--accent-color);
+}
+
+.timeline-stream {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-right: 8px;
+  text-align: left;
+}
+
+.timeline-empty {
+  color: var(--text-muted);
+  text-align: center;
+  padding: 40px 0;
+  font-size: 0.9375rem;
+}
+
+.timeline-node {
+  display: grid;
+  grid-template-columns: 180px 1fr;
+  gap: 20px;
+  padding-bottom: 8px;
+  border-left: 2px solid rgba(255,255,255,0.05);
+  margin-left: 8px;
+  padding-left: 16px;
+}
+
+.timeline-node.proposed {
+  border-left-color: var(--warning-color);
+}
+
+.timeline-node.contradiction {
+  border-left-color: #f87171;
+}
+
+.timeline-node.active {
+  border-left-color: var(--success-color);
+}
+
+.timeline-node-time {
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  margin-top: 4px;
+}
+
+.timeline-node-body {
+  background: rgba(18, 18, 23, 0.4);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  transition: all 0.2s ease;
+}
+
+.timeline-node-body:hover {
+  border-color: rgba(255,255,255,0.1);
+  box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+}
+
+.timeline-node-content {
+  font-size: 0.9375rem;
+  color: var(--text-primary);
+  line-height: 1.5;
+}
+
+.timeline-semantic-links {
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid rgba(255,255,255,0.05);
+  border-radius: 6px;
+  padding: 8px 12px;
+  font-size: 0.8125rem;
+}
+
+.timeline-link-item {
+  color: var(--text-secondary);
+}
+
+.timeline-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.metadata-badge {
+  font-size: 0.75rem;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: rgba(255,255,255,0.06);
+  border: 1px solid rgba(255,255,255,0.08);
+  color: var(--text-secondary);
+}
+
+.verification-badge {
+  font-size: 0.75rem;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.verification-badge.verified {
+  background: rgba(16, 185, 129, 0.15);
+  color: #34d399;
+}
+
+.verification-badge.unverified {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-muted);
+}
+
+.verification-badge.refuted {
+  background: rgba(239, 68, 68, 0.15);
+  color: #f87171;
+}
+
+.timeline-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.btn-confirm-memory,
+.btn-delete-memory,
+.btn-resolve-conflict {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  border: none;
+  transition: all 0.15s ease;
+}
+
+.btn-confirm-memory {
+  background: rgba(16, 185, 129, 0.2);
+  color: #34d399;
+  border: 1px solid rgba(16, 185, 129, 0.3);
+}
+
+.btn-confirm-memory:hover {
+  background: rgba(16, 185, 129, 0.3);
+}
+
+.btn-delete-memory {
+  background: rgba(239, 68, 68, 0.15);
+  color: #f87171;
+  border: 1px solid rgba(239, 68, 68, 0.25);
+}
+
+.btn-delete-memory:hover {
+  background: rgba(239, 68, 68, 0.25);
+}
+
+.btn-resolve-conflict {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.3);
+}
+
+.btn-resolve-conflict:hover {
+  background: rgba(245, 158, 11, 0.3);
+}
+
+

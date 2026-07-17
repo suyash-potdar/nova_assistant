@@ -11,6 +11,10 @@ export interface MemoryRepository {
   ): Promise<Memory>;
   updateStatus(id: string, status: Memory["status"]): Promise<void>;
   updateContent(id: string, content: string): Promise<void>;
+  update(
+    id: string,
+    updates: Partial<Omit<Memory, "id" | "userId" | "createdAt" | "updatedAt">>,
+  ): Promise<void>;
   delete(id: string): Promise<void>;
 }
 

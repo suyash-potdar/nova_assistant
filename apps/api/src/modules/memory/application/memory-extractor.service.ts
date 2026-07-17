@@ -1,5 +1,6 @@
 import { AiRuntimePort } from "../../../shared/ports/ai-runtime.port";
 import { MEMORY_EXTRACT_PROMPT } from "@nova/prompts";
+import { parseJSONArray } from "../../../shared/utils/json";
 
 export interface ProposedMemory {
   content: string;
@@ -29,20 +30,7 @@ export class MemoryExtractor {
         { temperature: 0.1 },
       );
 
-      let cleanResponse = response.trim();
-      if (cleanResponse.startsWith("```")) {
-        cleanResponse = cleanResponse
-          .replace(/^```json/i, "")
-          .replace(/^```/, "")
-          .replace(/```$/, "")
-          .trim();
-      }
-
-      if (!cleanResponse || cleanResponse === "[]") {
-        return [];
-      }
-
-      const parsed = JSON.parse(cleanResponse);
+      const parsed = parseJSONArray<any>(response);
       if (Array.isArray(parsed)) {
         return parsed.filter(
           (item) => item.content && item.type,

@@ -1,6 +1,9 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { CommandPalette } from "./components/CommandPalette";
 import type { SearchResult } from "./components/CommandPalette";
+import { MemoryTimeline } from "./features/memory/MemoryTimeline";
+import type { Memory as AppMemory } from "./features/memory/MemoryTimeline";
+import { ContradictionResolver } from "./features/memory/ContradictionResolver";
 import {
   Brain,
   MessageSquare,
@@ -198,16 +201,8 @@ export default function App() {
   const [isStreaming, setIsStreaming] = useState(false);
 
   // Memory module interfaces & states
-  interface UserMemory {
-    id: string;
-    content: string;
-    type: "episodic" | "preference" | "semantic";
-    status: "proposed" | "active";
-  }
-  const [memories, setMemories] = useState<UserMemory[]>([]);
-  const [memorySearch, setMemorySearch] = useState("");
-  const [editingMemoryId, setEditingMemoryId] = useState<string | null>(null);
-  const [editingMemoryContent, setEditingMemoryContent] = useState("");
+  const [memories, setMemories] = useState<AppMemory[]>([]);
+  const [resolvingContradictionMemory, setResolvingContradictionMemory] = useState<AppMemory | null>(null);
 
   // Documents module interfaces & states
   interface UserDocument {
@@ -582,7 +577,7 @@ export default function App() {
 
   const fetchMemories = async () => {
     try {
-      const res = await fetch("/api/memories", {
+      const res = await fetch("/api/memories/timeline", {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (res.ok) {
@@ -622,22 +617,25 @@ export default function App() {
     }
   };
 
-  const handleUpdateMemory = async (memoryId: string, content: string) => {
+  const handleResolveContradiction = async (
+    id: string,
+    resolution: "keep_new" | "keep_old" | "merge",
+    mergedContent?: string
+  ) => {
     try {
-      const res = await fetch(`/api/memories/${memoryId}`, {
-        method: "PATCH",
+      const res = await fetch(`/api/memories/${id}/resolve`, {
+        method: "POST",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ content }),
+        body: JSON.stringify({ resolution, mergedContent }),
       });
       if (res.ok) {
-        setEditingMemoryId(null);
         fetchMemories();
       }
     } catch (e) {
-      console.error("Failed to update memory", e);
+      console.error("Failed to resolve memory contradiction", e);
     }
   };
 
@@ -1322,226 +1320,20 @@ export default function App() {
 
           {activeTab === "memory" && (
             <div className="dashboard-view">
-              <div className="memory-layout">
-                <div className="memory-header">
-                  <h3 style={{ fontSize: "1.5rem", marginBottom: "8px" }}>
-                    Memory Bank
-                  </h3>
-                  <p style={{ color: "var(--text-secondary)" }}>
-                    Manage facts and rules Nova has learned about you. Proposed
-                    memories are suggested by the assistant during chats and
-                    must be approved to become active.
-                  </p>
-                </div>
-
-                <div className="memory-sections-grid">
-                  {/* Proposed Memories Panel */}
-                  <div className="memory-card-panel">
-                    <div className="memory-panel-title-bar">
-                      <h4
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: "8px",
-                        }}
-                      >
-                        <Brain
-                          size={18}
-                          style={{ color: "var(--warning-color)" }}
-                        />
-                        Proposed Suggestions (
-                        {memories.filter((m) => m.status === "proposed").length}
-                        )
-                      </h4>
-                    </div>
-
-                    <div className="memory-panel-list">
-                      {memories.filter((m) => m.status === "proposed").length >
-                      0 ? (
-                        memories
-                          .filter((m) => m.status === "proposed")
-                          .map((m) => (
-                            <div key={m.id} className="memory-item-card">
-                              <p className="memory-item-text">{m.content}</p>
-                              <div className="memory-item-meta">
-                                <span className={`memory-type-badge ${m.type}`}>
-                                  {m.type}
-                                </span>
-                                <div className="memory-actions">
-                                  <button
-                                    className="btn-memory-action approve"
-                                    onClick={() => handleConfirmMemory(m.id)}
-                                  >
-                                    Approve
-                                  </button>
-                                  <button
-                                    className="btn-memory-action delete"
-                                    onClick={() => handleDeleteMemory(m.id)}
-                                  >
-                                    Dismiss
-                                  </button>
-                                </div>
-                              </div>
-                            </div>
-                          ))
-                      ) : (
-                        <div
-                          style={{
-                            display: "flex",
-                            height: "100%",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            color: "var(--text-muted)",
-                            fontSize: "0.9375rem",
-                          }}
-                        >
-                          No pending suggestions.
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Active Memories Panel */}
-                  <div className="memory-card-panel">
-                    <div
-                      className="memory-panel-title-bar"
-                      style={{ gap: "16px" }}
-                    >
-                      <h4
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: "8px",
-                          minWidth: "160px",
-                        }}
-                      >
-                        <Database
-                          size={18}
-                          style={{ color: "var(--success-color)" }}
-                        />
-                        Active memories (
-                        {memories.filter((m) => m.status === "active").length})
-                      </h4>
-                      <input
-                        type="text"
-                        className="memory-search-input"
-                        placeholder="Search saved facts..."
-                        value={memorySearch}
-                        onChange={(e) => setMemorySearch(e.target.value)}
-                      />
-                    </div>
-
-                    <div className="memory-panel-list">
-                      {memories.filter((m) => m.status === "active").length >
-                      0 ? (
-                        memories
-                          .filter(
-                            (m) =>
-                              m.status === "active" &&
-                              m.content
-                                .toLowerCase()
-                                .includes(memorySearch.toLowerCase()),
-                          )
-                          .map((m) => (
-                            <div key={m.id} className="memory-item-card">
-                              {editingMemoryId === m.id ? (
-                                <div
-                                  style={{
-                                    display: "flex",
-                                    flexDirection: "column",
-                                    gap: "10px",
-                                    width: "100%",
-                                  }}
-                                >
-                                  <textarea
-                                    className="form-input"
-                                    style={{
-                                      resize: "none",
-                                      fontFamily: "var(--font-sans)",
-                                      minHeight: "60px",
-                                    }}
-                                    value={editingMemoryContent}
-                                    onChange={(e) =>
-                                      setEditingMemoryContent(e.target.value)
-                                    }
-                                  />
-                                  <div
-                                    style={{
-                                      display: "flex",
-                                      gap: "8px",
-                                      justifyContent: "flex-end",
-                                    }}
-                                  >
-                                    <button
-                                      className="btn-memory-action approve"
-                                      onClick={() =>
-                                        handleUpdateMemory(
-                                          m.id,
-                                          editingMemoryContent,
-                                        )
-                                      }
-                                    >
-                                      Save
-                                    </button>
-                                    <button
-                                      className="btn-memory-action edit"
-                                      onClick={() => setEditingMemoryId(null)}
-                                    >
-                                      Cancel
-                                    </button>
-                                  </div>
-                                </div>
-                              ) : (
-                                <>
-                                  <p className="memory-item-text">
-                                    {m.content}
-                                  </p>
-                                  <div className="memory-item-meta">
-                                    <span
-                                      className={`memory-type-badge ${m.type}`}
-                                    >
-                                      {m.type}
-                                    </span>
-                                    <div className="memory-actions">
-                                      <button
-                                        className="btn-memory-action edit"
-                                        onClick={() => {
-                                          setEditingMemoryId(m.id);
-                                          setEditingMemoryContent(m.content);
-                                        }}
-                                      >
-                                        Edit
-                                      </button>
-                                      <button
-                                        className="btn-memory-action delete"
-                                        onClick={() => handleDeleteMemory(m.id)}
-                                      >
-                                        Forget
-                                      </button>
-                                    </div>
-                                  </div>
-                                </>
-                              )}
-                            </div>
-                          ))
-                      ) : (
-                        <div
-                          style={{
-                            display: "flex",
-                            height: "100%",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            color: "var(--text-muted)",
-                            fontSize: "0.9375rem",
-                          }}
-                        >
-                          No active memories indexed.
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </div>
+              <MemoryTimeline
+                memories={memories}
+                onConfirm={handleConfirmMemory}
+                onDelete={handleDeleteMemory}
+                onResolveClick={(m) => setResolvingContradictionMemory(m)}
+              />
+              {resolvingContradictionMemory && (
+                <ContradictionResolver
+                  memory={resolvingContradictionMemory}
+                  allMemories={memories}
+                  onResolve={handleResolveContradiction}
+                  onClose={() => setResolvingContradictionMemory(null)}
+                />
+              )}
             </div>
           )}
 

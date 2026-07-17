@@ -19,3 +19,4 @@ __exportStar(require("./memory-extract"), exports);
 __exportStar(require("./note-categorize"), exports);
 __exportStar(require("./task-parse"), exports);
 __exportStar(require("./tool-system"), exports);
+__exportStar(require("./memory-contradiction"), exports);

@@ -3,6 +3,7 @@ import { AiRuntimePort } from "../../../shared/ports/ai-runtime.port";
 import { TASK_PARSE_PROMPT } from "@nova/prompts";
 import { Task } from "../domain/task.entity";
 import { NotFoundError } from "../../../shared/errors/app-error";
+import { parseJSONObject } from "../../../shared/utils/json";
 
 export class TaskService {
   constructor(
@@ -82,16 +83,7 @@ export class TaskService {
         { temperature: 0.1 },
       );
 
-      let cleanResponse = response.trim();
-      if (cleanResponse.startsWith("```")) {
-        cleanResponse = cleanResponse
-          .replace(/^```json/i, "")
-          .replace(/^```/, "")
-          .replace(/```$/, "")
-          .trim();
-      }
-
-      const parsed = JSON.parse(cleanResponse);
+      const parsed = parseJSONObject<any>(response);
       if (parsed && typeof parsed === "object") {
         const priority =
           parsed.priority === "low" ||
