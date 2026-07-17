@@ -1,4 +1,6 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
+import { CommandPalette } from "./components/CommandPalette";
+import type { SearchResult } from "./components/CommandPalette";
 import {
   Brain,
   MessageSquare,
@@ -11,6 +13,7 @@ import {
   ShieldAlert,
   Database,
   Lock,
+  FolderOpen,
 } from "lucide-react";
 
 interface User {
@@ -155,7 +158,13 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [authView, setAuthView] = useState<"login" | "register">("login");
   const [activeTab, setActiveTab] = useState<
-    "dashboard" | "chat" | "memory" | "notes" | "tasks" | "settings"
+    | "dashboard"
+    | "chat"
+    | "memory"
+    | "documents"
+    | "notes"
+    | "tasks"
+    | "settings"
   >("dashboard");
 
   // Form fields
@@ -199,6 +208,59 @@ export default function App() {
   const [memorySearch, setMemorySearch] = useState("");
   const [editingMemoryId, setEditingMemoryId] = useState<string | null>(null);
   const [editingMemoryContent, setEditingMemoryContent] = useState("");
+
+  // Documents module interfaces & states
+  interface UserDocument {
+    id: string;
+    filename: string;
+    mimeType: string;
+    status: "processing" | "indexed" | "failed";
+    chunkCount: number;
+    createdAt: string;
+  }
+  const [documents, setDocuments] = useState<UserDocument[]>([]);
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+
+  // Notes module interfaces & states
+  interface AppNote {
+    id: string;
+    title: string;
+    content: string;
+    category: string;
+    tags: string[];
+    updatedAt: string;
+  }
+  const [notes, setNotes] = useState<AppNote[]>([]);
+  const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
+  const [activeNoteTitle, setActiveNoteTitle] = useState("");
+  const [activeNoteContent, setActiveNoteContent] = useState("");
+
+  // Tasks module interfaces & states
+  interface AppTask {
+    id: string;
+    title: string;
+    completed: boolean;
+    priority: "low" | "medium" | "high";
+    dueDate: string | null;
+    category: string;
+    tags: string[];
+  }
+  const [tasks, setTasks] = useState<AppTask[]>([]);
+  const [newTaskTitle, setNewTaskTitle] = useState("");
+
+  // Command Palette state
+  const [isPaletteOpen, setIsPaletteOpen] = useState(false);
+
+  // Settings module interfaces & states
+  interface ToolMeta {
+    name: string;
+    description: string;
+    alwaysEnabled: boolean;
+    enabled: boolean;
+  }
+  const [toolSettings, setToolSettings] = useState<ToolMeta[]>([]);
+  const [isTogglingTool, setIsTogglingTool] = useState<string | null>(null);
 
   // Validate session on boot
   useEffect(() => {
@@ -244,6 +306,47 @@ export default function App() {
       console.error("Failed to fetch hardware details", e);
     }
   };
+
+  const fetchToolSettings = async () => {
+    try {
+      const res = await fetch("/api/settings/tools", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const payload = await res.json();
+        setToolSettings(payload.data);
+      }
+    } catch (e) {
+      console.error("Failed to fetch tool settings", e);
+    }
+  };
+
+  const handleToggleTool = async (name: string, enabled: boolean) => {
+    setIsTogglingTool(name);
+    try {
+      const res = await fetch(`/api/settings/tools/${name}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ enabled }),
+      });
+      if (res.ok) {
+        fetchToolSettings();
+      }
+    } catch (e) {
+      console.error("Failed to toggle tool", e);
+    } finally {
+      setIsTogglingTool(null);
+    }
+  };
+
+  useEffect(() => {
+    if (isAuthenticated && activeTab === "settings") {
+      fetchToolSettings();
+    }
+  }, [isAuthenticated, activeTab]);
 
   const checkSession = async (sessionToken: string) => {
     try {
@@ -544,6 +647,281 @@ export default function App() {
     }
   }, [isAuthenticated, activeTab]);
 
+  const fetchDocuments = async () => {
+    try {
+      const res = await fetch("/api/documents", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const payload = await res.json();
+        setDocuments(payload.data);
+      }
+    } catch (e) {
+      console.error("Failed to fetch documents", e);
+    }
+  };
+
+  const handleDeleteDocument = async (docId: string) => {
+    try {
+      const res = await fetch(`/api/documents/${docId}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        setDocuments((prev) => prev.filter((d) => d.id !== docId));
+      }
+    } catch (e) {
+      console.error("Failed to delete document", e);
+    }
+  };
+
+  const handleUploadDocument = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setIsUploading(true);
+    setUploadError(null);
+
+    const formData = new FormData();
+    formData.append("file", file);
+
+    try {
+      const res = await fetch("/api/documents", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+        body: formData,
+      });
+
+      if (res.ok) {
+        fetchDocuments();
+      } else {
+        const payload = await res.json();
+        setUploadError(payload.error?.message || "Failed to upload document");
+      }
+    } catch (e) {
+      console.error("Failed to upload document", e);
+      setUploadError("Upload failed due to a network or server error.");
+    } finally {
+      setIsUploading(false);
+      e.target.value = "";
+    }
+  };
+
+  useEffect(() => {
+    if (isAuthenticated && activeTab === "documents") {
+      fetchDocuments();
+
+      const interval = setInterval(() => {
+        fetchDocuments();
+      }, 5000);
+
+      return () => clearInterval(interval);
+    }
+  }, [isAuthenticated, activeTab]);
+
+  // Notes API handlers
+  const fetchNotes = async () => {
+    try {
+      const res = await fetch("/api/notes", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const payload = await res.json();
+        setNotes(payload.data);
+      }
+    } catch (e) {
+      console.error("Failed to fetch notes", e);
+    }
+  };
+
+  const handleCreateNote = async () => {
+    try {
+      const res = await fetch("/api/notes", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ title: "Untitled Note", content: "" }),
+      });
+      if (res.ok) {
+        const payload = await res.json();
+        const newNote = payload.data;
+        setNotes((prev) => [newNote, ...prev]);
+        selectNote(newNote.id, [newNote, ...notes]);
+      }
+    } catch (e) {
+      console.error("Failed to create note", e);
+    }
+  };
+
+  const selectNote = (noteId: string, currentNotes = notes) => {
+    const note = currentNotes.find((n) => n.id === noteId);
+    if (note) {
+      setActiveNoteId(noteId);
+      setActiveNoteTitle(note.title);
+      setActiveNoteContent(note.content);
+    }
+  };
+
+  const handleUpdateActiveNote = async (updatedFields: {
+    title?: string;
+    content?: string;
+  }) => {
+    if (!activeNoteId) return;
+    try {
+      const res = await fetch(`/api/notes/${activeNoteId}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(updatedFields),
+      });
+      if (res.ok) {
+        const payload = await res.json();
+        const updatedNote = payload.data;
+        setNotes((prev) =>
+          prev.map((n) => (n.id === activeNoteId ? updatedNote : n)),
+        );
+      }
+    } catch (e) {
+      console.error("Failed to update note", e);
+    }
+  };
+
+  const handleDeleteNote = async (noteId: string) => {
+    try {
+      const res = await fetch(`/api/notes/${noteId}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        setNotes((prev) => prev.filter((n) => n.id !== noteId));
+        if (activeNoteId === noteId) {
+          setActiveNoteId(null);
+          setActiveNoteTitle("");
+          setActiveNoteContent("");
+        }
+      }
+    } catch (e) {
+      console.error("Failed to delete note", e);
+    }
+  };
+
+  // Tasks API handlers
+  const fetchTasks = async () => {
+    try {
+      const res = await fetch("/api/tasks", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const payload = await res.json();
+        setTasks(payload.data);
+      }
+    } catch (e) {
+      console.error("Failed to fetch tasks", e);
+    }
+  };
+
+  const handleCreateTask = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newTaskTitle.trim()) return;
+
+    try {
+      const res = await fetch("/api/tasks", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ title: newTaskTitle }),
+      });
+      if (res.ok) {
+        setNewTaskTitle("");
+        fetchTasks();
+      }
+    } catch (e) {
+      console.error("Failed to create task", e);
+    }
+  };
+
+  const handleToggleTaskCompleted = async (task: AppTask) => {
+    try {
+      const res = await fetch(`/api/tasks/${task.id}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ completed: !task.completed }),
+      });
+      if (res.ok) {
+        fetchTasks();
+      }
+    } catch (e) {
+      console.error("Failed to toggle task", e);
+    }
+  };
+
+  const handleDeleteTask = async (taskId: string) => {
+    try {
+      const res = await fetch(`/api/tasks/${taskId}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        setTasks((prev) => prev.filter((t) => t.id !== taskId));
+      }
+    } catch (e) {
+      console.error("Failed to delete task", e);
+    }
+  };
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      if (activeTab === "notes") {
+        fetchNotes();
+        const interval = setInterval(fetchNotes, 5000);
+        return () => clearInterval(interval);
+      } else if (activeTab === "tasks") {
+        fetchTasks();
+        const interval = setInterval(fetchTasks, 5000);
+        return () => clearInterval(interval);
+      }
+    }
+  }, [isAuthenticated, activeTab]);
+
+  // Handle Ctrl+K to open palette — must be before early return
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === "k") {
+        e.preventDefault();
+        setIsPaletteOpen((open) => !open);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const handlePaletteNavigate = useCallback((result: SearchResult) => {
+    if (result.type === "note") {
+      setActiveTab("notes");
+      setActiveNoteId(result.id);
+    } else if (result.type === "task") {
+      setActiveTab("tasks");
+    } else if (result.type === "conversation") {
+      setActiveTab("chat");
+      setActiveConvoId(result.id);
+    } else if (result.type === "document") {
+      setActiveTab("documents");
+    }
+  }, []);
+
   if (!isAuthenticated) {
     return (
       <div className="auth-page">
@@ -628,12 +1006,43 @@ export default function App() {
 
   return (
     <div className="app-container">
+      {/* Command Palette */}
+      {isPaletteOpen && (
+        <CommandPalette
+          token={token}
+          onNavigate={handlePaletteNavigate}
+          onClose={() => setIsPaletteOpen(false)}
+        />
+      )}
+
       {/* Sidebar */}
       <nav className="sidebar">
         <div className="sidebar-header">
           <span className="logo-icon">🧠</span>
           <span className="logo-text">Nova</span>
         </div>
+
+        {/* Search Trigger */}
+        <button
+          className="cmd-search-trigger"
+          onClick={() => setIsPaletteOpen(true)}
+          title="Search everything (Ctrl+K)"
+        >
+          <span style={{ opacity: 0.6 }}>⌕</span>
+          <span
+            style={{
+              flex: 1,
+              textAlign: "left",
+              color: "var(--text-muted)",
+              fontWeight: 400,
+            }}
+          >
+            Search…
+          </span>
+          <kbd className="cmd-esc-hint" style={{ fontSize: "0.65rem" }}>
+            ⌃K
+          </kbd>
+        </button>
 
         <ul className="sidebar-menu">
           <li
@@ -656,6 +1065,13 @@ export default function App() {
           >
             <Brain size={18} />
             <span>Memory Bank</span>
+          </li>
+          <li
+            className={`menu-item ${activeTab === "documents" ? "active" : ""}`}
+            onClick={() => setActiveTab("documents")}
+          >
+            <FolderOpen size={18} />
+            <span>Documents</span>
           </li>
           <li
             className={`menu-item ${activeTab === "notes" ? "active" : ""}`}
@@ -1129,9 +1545,512 @@ export default function App() {
             </div>
           )}
 
+          {activeTab === "documents" && (
+            <div className="dashboard-view">
+              <div className="docs-layout">
+                <div className="docs-header-bar">
+                  <div>
+                    <h3 style={{ fontSize: "1.5rem", marginBottom: "8px" }}>
+                      Documents Library
+                    </h3>
+                    <p style={{ color: "var(--text-secondary)" }}>
+                      Upload text, markdown, PDF, or Word documents. Nova will
+                      chunk and vector-index them to dynamically recall context
+                      during your chats.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Upload Zone */}
+                <div className="upload-zone">
+                  <input
+                    type="file"
+                    className="upload-zone-input"
+                    accept=".txt,.md,.pdf,.docx"
+                    onChange={handleUploadDocument}
+                    disabled={isUploading}
+                  />
+                  <div className="upload-icon">📁</div>
+                  <h4 style={{ marginBottom: "6px" }}>
+                    {isUploading
+                      ? "Uploading & Chunking..."
+                      : "Click or drag files here to upload"}
+                  </h4>
+                  <p
+                    style={{
+                      fontSize: "0.8125rem",
+                      color: "var(--text-muted)",
+                    }}
+                  >
+                    Supported formats: PDF, DOCX, TXT, MD (Max 10MB)
+                  </p>
+                </div>
+
+                {uploadError && (
+                  <div className="error-banner" style={{ marginTop: "0" }}>
+                    {uploadError}
+                  </div>
+                )}
+
+                {/* File List Grid */}
+                <div className="docs-table-container">
+                  <table className="docs-table">
+                    <thead>
+                      <tr>
+                        <th>File Name</th>
+                        <th>Type</th>
+                        <th>Chunks</th>
+                        <th>Status</th>
+                        <th>Uploaded At</th>
+                        <th style={{ textAlign: "right" }}>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {documents.length > 0 ? (
+                        documents.map((doc) => (
+                          <tr key={doc.id}>
+                            <td style={{ fontWeight: 500 }}>{doc.filename}</td>
+                            <td
+                              style={{
+                                color: "var(--text-secondary)",
+                                fontSize: "0.875rem",
+                              }}
+                            >
+                              {doc.mimeType === "application/pdf"
+                                ? "PDF Document"
+                                : doc.mimeType ===
+                                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                                  ? "Word Document"
+                                  : "Text/Markdown File"}
+                            </td>
+                            <td>
+                              {doc.status === "indexed" ? doc.chunkCount : "—"}
+                            </td>
+                            <td>
+                              <span className={`status-badge ${doc.status}`}>
+                                <span className="status-badge-dot" />
+                                {doc.status}
+                              </span>
+                            </td>
+                            <td
+                              style={{
+                                color: "var(--text-muted)",
+                                fontSize: "0.875rem",
+                              }}
+                            >
+                              {new Date(doc.createdAt).toLocaleString()}
+                            </td>
+                            <td style={{ textAlign: "right" }}>
+                              <button
+                                className="btn-memory-action delete"
+                                onClick={() => handleDeleteDocument(doc.id)}
+                              >
+                                Delete
+                              </button>
+                            </td>
+                          </tr>
+                        ))
+                      ) : (
+                        <tr>
+                          <td
+                            colSpan={6}
+                            style={{
+                              textAlign: "center",
+                              color: "var(--text-muted)",
+                              padding: "32px 0",
+                            }}
+                          >
+                            No documents uploaded yet.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {activeTab === "notes" && (
+            <div className="notes-layout">
+              {/* Sidebar Notes List */}
+              <div className="notes-list-pane">
+                <div className="notes-list-header">
+                  <button
+                    className="btn-new-chat"
+                    style={{ width: "100%" }}
+                    onClick={handleCreateNote}
+                  >
+                    + New Note
+                  </button>
+                </div>
+                <div className="notes-scroll-list">
+                  {notes.map((note) => (
+                    <div
+                      key={note.id}
+                      className={`note-summary-card ${activeNoteId === note.id ? "active" : ""}`}
+                      onClick={() => selectNote(note.id)}
+                    >
+                      <div className="note-summary-title">
+                        {note.title || "Untitled Note"}
+                      </div>
+                      <div className="note-summary-body">
+                        {note.content || "Empty content..."}
+                      </div>
+                      <div
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          marginTop: "8px",
+                        }}
+                      >
+                        <span
+                          className="memory-type-badge preference"
+                          style={{ fontSize: "0.7rem", padding: "1px 6px" }}
+                        >
+                          {note.category}
+                        </span>
+                        <span
+                          style={{
+                            fontSize: "0.7rem",
+                            color: "var(--text-muted)",
+                          }}
+                        >
+                          {new Date(note.updatedAt).toLocaleDateString()}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Active Note Editor */}
+              <div className="note-editor-pane">
+                {activeNoteId ? (
+                  <>
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                      }}
+                    >
+                      <input
+                        type="text"
+                        className="note-title-input"
+                        value={activeNoteTitle}
+                        onChange={(e) => {
+                          setActiveNoteTitle(e.target.value);
+                          handleUpdateActiveNote({ title: e.target.value });
+                        }}
+                        placeholder="Note Title..."
+                      />
+                      <button
+                        className="btn-memory-action delete"
+                        style={{ marginLeft: "16px", padding: "8px 12px" }}
+                        onClick={() => handleDeleteNote(activeNoteId)}
+                      >
+                        Delete
+                      </button>
+                    </div>
+
+                    {/* Tags List */}
+                    {notes.find((n) => n.id === activeNoteId)?.tags.length ? (
+                      <div
+                        style={{
+                          display: "flex",
+                          gap: "6px",
+                          flexWrap: "wrap",
+                        }}
+                      >
+                        {notes
+                          .find((n) => n.id === activeNoteId)
+                          ?.tags.map((t) => (
+                            <span
+                              key={t}
+                              className="memory-type-badge episodic"
+                              style={{ fontSize: "0.75rem" }}
+                            >
+                              #{t}
+                            </span>
+                          ))}
+                      </div>
+                    ) : null}
+
+                    <textarea
+                      className="note-content-textarea"
+                      value={activeNoteContent}
+                      onChange={(e) => {
+                        setActiveNoteContent(e.target.value);
+                        handleUpdateActiveNote({ content: e.target.value });
+                      }}
+                      placeholder="Write your thoughts..."
+                    />
+                  </>
+                ) : (
+                  <div
+                    style={{
+                      display: "flex",
+                      height: "100%",
+                      flexDirection: "column",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      color: "var(--text-muted)",
+                    }}
+                  >
+                    <FileText
+                      size={48}
+                      style={{ opacity: 0.3, marginBottom: "12px" }}
+                    />
+                    <p>Select a note or create a new one to begin editing.</p>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {activeTab === "tasks" && (
+            <div className="tasks-layout">
+              <div className="memory-header" style={{ marginBottom: "0" }}>
+                <h3 style={{ fontSize: "1.5rem", marginBottom: "8px" }}>
+                  Tasks Workspace
+                </h3>
+                <p style={{ color: "var(--text-secondary)" }}>
+                  Create checkboxes below. Nova will auto-extract priorities,
+                  categories, tags, and relative deadlines in the background.
+                </p>
+              </div>
+
+              {/* Task Creator Form */}
+              <form className="tasks-creator-bar" onSubmit={handleCreateTask}>
+                <input
+                  type="text"
+                  className="memory-search-input"
+                  style={{ flex: 1 }}
+                  placeholder="Add a new task (e.g., 'Email client tomorrow afternoon high priority')..."
+                  value={newTaskTitle}
+                  onChange={(e) => setNewTaskTitle(e.target.value)}
+                />
+                <button
+                  type="submit"
+                  className="btn-new-chat"
+                  style={{ width: "auto", whiteSpace: "nowrap" }}
+                >
+                  Add Task
+                </button>
+              </form>
+
+              {/* Tasks List Panel */}
+              <div className="tasks-list-panel">
+                {tasks.length > 0 ? (
+                  tasks.map((task) => (
+                    <div key={task.id} className="task-item-row">
+                      <div className="task-item-left">
+                        <input
+                          type="checkbox"
+                          className="task-checkbox"
+                          checked={task.completed}
+                          onChange={() => handleToggleTaskCompleted(task)}
+                        />
+                        <div>
+                          <span
+                            className={`task-text ${task.completed ? "completed" : ""}`}
+                          >
+                            {task.title}
+                          </span>
+
+                          {/* Due Date Indicator */}
+                          {task.dueDate && (
+                            <div
+                              style={{
+                                fontSize: "0.75rem",
+                                color: "var(--warning-color)",
+                                marginTop: "4px",
+                              }}
+                            >
+                              📅 Due:{" "}
+                              {new Date(task.dueDate).toLocaleDateString()}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="task-badge-group">
+                        <span
+                          className="memory-type-badge preference"
+                          style={{ fontSize: "0.7rem" }}
+                        >
+                          {task.category}
+                        </span>
+
+                        <span
+                          className={`task-priority-badge ${task.priority}`}
+                        >
+                          {task.priority}
+                        </span>
+
+                        <button
+                          className="btn-delete-thread"
+                          style={{ marginLeft: "8px" }}
+                          onClick={() => handleDeleteTask(task.id)}
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <div
+                    style={{
+                      display: "flex",
+                      height: "120px",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      color: "var(--text-muted)",
+                    }}
+                  >
+                    No tasks found. Add a task above to start.
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {activeTab === "settings" && (
+            <div className="settings-layout">
+              <div className="settings-header">
+                <h2
+                  style={{
+                    fontSize: "1.75rem",
+                    fontWeight: 700,
+                    marginBottom: "8px",
+                  }}
+                >
+                  Settings
+                </h2>
+                <p style={{ color: "var(--text-secondary)" }}>
+                  Configure Nova's capabilities and privacy preferences.
+                </p>
+              </div>
+
+              {/* Tool Permissions Panel */}
+              <div className="settings-card">
+                <div className="settings-card-header">
+                  <div>
+                    <h3 className="settings-card-title">🔧 Tool Permissions</h3>
+                    <p className="settings-card-subtitle">
+                      Control which capabilities Nova can use during
+                      conversations. Always-on tools cannot be disabled.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="settings-tool-list">
+                  {toolSettings.length === 0 ? (
+                    <div
+                      style={{ color: "var(--text-muted)", padding: "16px 0" }}
+                    >
+                      Loading tools…
+                    </div>
+                  ) : (
+                    toolSettings.map((tool) => (
+                      <div key={tool.name} className="settings-tool-row">
+                        <div className="settings-tool-info">
+                          <span className="settings-tool-name">
+                            {tool.name.replace(/_/g, " ")}
+                          </span>
+                          <span className="settings-tool-desc">
+                            {tool.description}
+                          </span>
+                        </div>
+                        <div className="settings-tool-controls">
+                          {tool.alwaysEnabled && (
+                            <span className="settings-always-on-badge">
+                              Always On
+                            </span>
+                          )}
+                          <label className="settings-toggle">
+                            <input
+                              type="checkbox"
+                              checked={tool.enabled}
+                              disabled={
+                                tool.alwaysEnabled ||
+                                isTogglingTool === tool.name
+                              }
+                              onChange={() =>
+                                handleToggleTool(tool.name, !tool.enabled)
+                              }
+                            />
+                            <span className="settings-toggle-slider" />
+                          </label>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+
+              {/* Reflection Status Panel */}
+              <div className="settings-card">
+                <div className="settings-card-header">
+                  <div>
+                    <h3 className="settings-card-title">
+                      🧠 Semantic Reflection
+                    </h3>
+                    <p className="settings-card-subtitle">
+                      Nova periodically analyses your conversations to
+                      synthesise new insights about your goals, preferences, and
+                      work patterns. These appear as proposed memories in your
+                      Memory Bank for you to approve.
+                    </p>
+                  </div>
+                </div>
+                <div className="settings-info-row">
+                  <span
+                    className="settings-always-on-badge"
+                    style={{
+                      background: "rgba(16, 185, 129, 0.15)",
+                      color: "#34d399",
+                    }}
+                  >
+                    ● Active
+                  </span>
+                  <span
+                    style={{ color: "var(--text-muted)", fontSize: "0.875rem" }}
+                  >
+                    Runs every 30 minutes for users with recent activity
+                  </span>
+                </div>
+              </div>
+
+              {/* Privacy Note */}
+              <div
+                className="settings-card"
+                style={{ borderColor: "rgba(99, 102, 241, 0.2)" }}
+              >
+                <h3 className="settings-card-title">🔒 Privacy</h3>
+                <p
+                  className="settings-card-subtitle"
+                  style={{ marginTop: "8px" }}
+                >
+                  All data stays on your machine. Nova never makes outbound
+                  network requests unless you explicitly enable web search and
+                  connect a local SearXNG instance. Your conversations,
+                  memories, notes, and documents are stored only in your local
+                  MongoDB instance.
+                </p>
+              </div>
+            </div>
+          )}
+
           {activeTab !== "dashboard" &&
             activeTab !== "chat" &&
-            activeTab !== "memory" && (
+            activeTab !== "memory" &&
+            activeTab !== "documents" &&
+            activeTab !== "notes" &&
+            activeTab !== "tasks" &&
+            activeTab !== "settings" && (
               <div
                 style={{
                   display: "flex",

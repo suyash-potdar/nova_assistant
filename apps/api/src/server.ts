@@ -1,6 +1,7 @@
 import Fastify from "fastify";
 import cors from "@fastify/cors";
 import websocket from "@fastify/websocket";
+import multipart from "@fastify/multipart";
 import dotenv from "dotenv";
 import { connectMongo, getDb } from "./shared/infrastructure/mongodb";
 import { connectRedis, getRedis } from "./shared/infrastructure/redis";
@@ -11,6 +12,16 @@ import {
 } from "./modules/conversation";
 import { registerAssistantModule } from "./modules/assistant";
 import { registerMemoryModule, memoryRoutes } from "./modules/memory";
+import { registerDocumentsModule, documentRoutes } from "./modules/documents";
+import { registerRagModule } from "./modules/rag";
+import { registerNotesModule, noteRoutes } from "./modules/notes";
+import { registerTasksModule, taskRoutes } from "./modules/tasks";
+import { registerSearchModule, searchRoutes } from "./modules/search";
+import { registerSettingsModule, settingsRoutes } from "./modules/settings";
+import {
+  registerReflectionModule,
+  startReflectionCron,
+} from "./modules/reflection";
 import { OllamaAdapter } from "./shared/infrastructure/ollama/ollama.adapter";
 import container from "./shared/di/container";
 import { AppError } from "./shared/errors/app-error";
@@ -46,6 +57,13 @@ async function startServer() {
 
   // Register WebSocket Support
   await fastify.register(websocket);
+
+  // Register Multipart File Upload support
+  await fastify.register(multipart, {
+    limits: {
+      fileSize: 10 * 1024 * 1024, // 10MB limit
+    },
+  });
 
   // Global Error Handler
   fastify.setErrorHandler((error, request, reply) => {
@@ -105,12 +123,25 @@ async function startServer() {
   registerAuthModule(db, redis);
   registerConversationModule(db);
   await registerMemoryModule(db);
+  await registerDocumentsModule(db);
+  registerRagModule();
+  registerNotesModule(db);
+  registerTasksModule(db);
+  await registerSearchModule(db);
+  registerSettingsModule(db);
   registerAssistantModule();
+  const reflectionService = registerReflectionModule(db);
+  startReflectionCron(reflectionService);
 
   // API Routes
   await fastify.register(authRoutes, { prefix: "/api/auth" });
   await fastify.register(conversationRoutes, { prefix: "/api/conversations" });
   await fastify.register(memoryRoutes, { prefix: "/api/memories" });
+  await fastify.register(documentRoutes, { prefix: "/api/documents" });
+  await fastify.register(noteRoutes, { prefix: "/api/notes" });
+  await fastify.register(taskRoutes, { prefix: "/api/tasks" });
+  await fastify.register(searchRoutes, { prefix: "/api/search" });
+  await fastify.register(settingsRoutes, { prefix: "/api/settings" });
 
   // System/Hardware routes
   fastify.get("/api/system/hardware", { preHandler: requireAuth }, async () => {

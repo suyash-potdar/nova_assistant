@@ -16,3 +16,6 @@ var __exportStar = (this && this.__exportStar) || function(m, exports) {
 Object.defineProperty(exports, "__esModule", { value: true });
 __exportStar(require("./system-chat"), exports);
 __exportStar(require("./memory-extract"), exports);
+__exportStar(require("./note-categorize"), exports);
+__exportStar(require("./task-parse"), exports);
+__exportStar(require("./tool-system"), exports);
