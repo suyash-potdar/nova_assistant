@@ -4,12 +4,24 @@ import { TASK_PARSE_PROMPT } from "@nova/prompts";
 import { Task } from "../domain/task.entity";
 import { NotFoundError } from "../../../shared/errors/app-error";
 import { parseJSONObject } from "../../../shared/utils/json";
+import { KnowledgeGraphService } from "../../knowledge-graph/application/knowledge-graph.service";
+import container from "../../../shared/di/container";
 
 export class TaskService {
   constructor(
     private taskRepo: TaskRepository,
     private aiRuntime: AiRuntimePort,
+    private graphService?: KnowledgeGraphService,
   ) {}
+
+  private getGraphService(): KnowledgeGraphService | null {
+    if (this.graphService) return this.graphService;
+    try {
+      return container.resolve<KnowledgeGraphService>("KnowledgeGraphService");
+    } catch {
+      return null;
+    }
+  }
 
   async listTasks(userId: string): Promise<Task[]> {
     return this.taskRepo.findByUserId(userId);
@@ -30,6 +42,13 @@ export class TaskService {
       console.error(`Failed background task parsing for ${task.id}:`, err);
     });
 
+    const graph = this.getGraphService();
+    if (graph) {
+      graph
+        .ingestContentEntity(userId, "task", task.id, title, title)
+        .catch((err) => console.error("Failed graph ingestion for task:", err));
+    }
+
     return task;
   }
 
@@ -49,6 +68,13 @@ export class TaskService {
       this.parseTaskInBackground(id, updates.title).catch((err) => {
         console.error(`Failed background task parsing for ${id}:`, err);
       });
+
+      const graph = this.getGraphService();
+      if (graph) {
+        graph
+          .ingestContentEntity(userId, "task", id, updates.title, updates.title)
+          .catch((err) => console.error("Failed graph update for task:", err));
+      }
     }
 
     const updated = await this.taskRepo.findById(id);

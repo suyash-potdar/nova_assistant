@@ -4,12 +4,24 @@ import { NOTE_CATEGORIZE_PROMPT } from "@nova/prompts";
 import { Note } from "../domain/note.entity";
 import { NotFoundError } from "../../../shared/errors/app-error";
 import { parseJSONObject } from "../../../shared/utils/json";
+import { KnowledgeGraphService } from "../../knowledge-graph/application/knowledge-graph.service";
+import container from "../../../shared/di/container";
 
 export class NoteService {
   constructor(
     private noteRepo: NoteRepository,
     private aiRuntime: AiRuntimePort,
+    private graphService?: KnowledgeGraphService,
   ) {}
+
+  private getGraphService(): KnowledgeGraphService | null {
+    if (this.graphService) return this.graphService;
+    try {
+      return container.resolve<KnowledgeGraphService>("KnowledgeGraphService");
+    } catch {
+      return null;
+    }
+  }
 
   async listNotes(userId: string): Promise<Note[]> {
     return this.noteRepo.findByUserId(userId);
@@ -35,6 +47,19 @@ export class NoteService {
       );
     });
 
+    const graph = this.getGraphService();
+    if (graph) {
+      graph
+        .ingestContentEntity(
+          userId,
+          "note",
+          note.id,
+          title,
+          `${title}\n${content}`,
+        )
+        .catch((err) => console.error("Failed graph ingestion for note:", err));
+    }
+
     return note;
   }
 
@@ -57,6 +82,19 @@ export class NoteService {
         console.error(`Failed background note categorization for ${id}:`, err);
       },
     );
+
+    const graph = this.getGraphService();
+    if (graph) {
+      graph
+        .ingestContentEntity(
+          userId,
+          "note",
+          id,
+          finalTitle,
+          `${finalTitle}\n${finalContent}`,
+        )
+        .catch((err) => console.error("Failed graph update for note:", err));
+    }
 
     const updated = await this.noteRepo.findById(id);
     return updated!;

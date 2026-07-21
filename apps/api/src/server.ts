@@ -22,6 +22,15 @@ import {
   registerReflectionModule,
   startReflectionCron,
 } from "./modules/reflection";
+import {
+  registerKnowledgeGraphModule,
+  knowledgeGraphRoutes,
+} from "./modules/knowledge-graph";
+import { registerWorkspaceModule, workspaceRoutes } from "./modules/workspace";
+import {
+  registerAutomationModule,
+  automationRoutes,
+} from "./modules/automation";
 import { OllamaAdapter } from "./shared/infrastructure/ollama/ollama.adapter";
 import container from "./shared/di/container";
 import { AppError } from "./shared/errors/app-error";
@@ -129,6 +138,9 @@ async function startServer() {
   registerTasksModule(db);
   await registerSearchModule(db);
   registerSettingsModule(db);
+  await registerKnowledgeGraphModule(db);
+  await registerWorkspaceModule(db);
+  await registerAutomationModule(db);
   registerAssistantModule();
   const reflectionService = registerReflectionModule(db);
   startReflectionCron(reflectionService);
@@ -142,6 +154,9 @@ async function startServer() {
   await fastify.register(taskRoutes, { prefix: "/api/tasks" });
   await fastify.register(searchRoutes, { prefix: "/api/search" });
   await fastify.register(settingsRoutes, { prefix: "/api/settings" });
+  await fastify.register(knowledgeGraphRoutes, { prefix: "/api/graph" });
+  await fastify.register(workspaceRoutes, { prefix: "/api/workspace" });
+  await fastify.register(automationRoutes, { prefix: "/api/automation" });
 
   // System/Hardware routes
   fastify.get("/api/system/hardware", { preHandler: requireAuth }, async () => {

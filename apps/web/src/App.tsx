@@ -4,6 +4,10 @@ import type { SearchResult } from "./components/CommandPalette";
 import { MemoryTimeline } from "./features/memory/MemoryTimeline";
 import type { Memory as AppMemory } from "./features/memory/MemoryTimeline";
 import { ContradictionResolver } from "./features/memory/ContradictionResolver";
+import { KnowledgeGraphViewer } from "./features/knowledge-graph/KnowledgeGraphViewer";
+import { ActivityTimeline } from "./features/workspace/ActivityTimeline";
+import { ProjectContextCard } from "./features/workspace/ProjectContextCard";
+import { AutomationManager } from "./features/automation/AutomationManager";
 import {
   Brain,
   MessageSquare,
@@ -17,6 +21,8 @@ import {
   Database,
   Lock,
   FolderOpen,
+  Share2,
+  Zap,
 } from "lucide-react";
 
 interface User {
@@ -168,6 +174,8 @@ export default function App() {
     | "notes"
     | "tasks"
     | "settings"
+    | "graph"
+    | "automation"
   >("dashboard");
 
   // Form fields
@@ -202,7 +210,8 @@ export default function App() {
 
   // Memory module interfaces & states
   const [memories, setMemories] = useState<AppMemory[]>([]);
-  const [resolvingContradictionMemory, setResolvingContradictionMemory] = useState<AppMemory | null>(null);
+  const [resolvingContradictionMemory, setResolvingContradictionMemory] =
+    useState<AppMemory | null>(null);
 
   // Documents module interfaces & states
   interface UserDocument {
@@ -620,7 +629,7 @@ export default function App() {
   const handleResolveContradiction = async (
     id: string,
     resolution: "keep_new" | "keep_old" | "merge",
-    mergedContent?: string
+    mergedContent?: string,
   ) => {
     try {
       const res = await fetch(`/api/memories/${id}/resolve`, {
@@ -1086,6 +1095,20 @@ export default function App() {
             <span>Tasks</span>
           </li>
           <li
+            className={`menu-item ${activeTab === "graph" ? "active" : ""}`}
+            onClick={() => setActiveTab("graph")}
+          >
+            <Share2 size={18} />
+            <span>Knowledge Graph</span>
+          </li>
+          <li
+            className={`menu-item ${activeTab === "automation" ? "active" : ""}`}
+            onClick={() => setActiveTab("automation")}
+          >
+            <Zap size={18} />
+            <span>Automations</span>
+          </li>
+          <li
             className={`menu-item ${activeTab === "settings" ? "active" : ""}`}
             onClick={() => setActiveTab("settings")}
           >
@@ -1184,12 +1207,33 @@ export default function App() {
                     {hardware ? hardware.recommendedModel : "Configuring..."}
                   </div>
                   <span className="stat-desc">
-                    Optimal LLM footprint for this machine
+                    All local databases & models running
                   </span>
                 </div>
               </div>
 
+              {/* Workspace Intelligence Widgets */}
               <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "1fr 1fr",
+                  gap: "20px",
+                  marginTop: "24px",
+                  marginBottom: "24px",
+                }}
+              >
+                <ProjectContextCard
+                  token={token}
+                  onSelectProjectPrompt={(promptText) => {
+                    setActiveTab("chat");
+                    setNewMessage(promptText);
+                  }}
+                />
+                <ActivityTimeline token={token} />
+              </div>
+
+              <div
+                className="privacy-card"
                 style={{
                   background: "rgba(18, 18, 23, 0.4)",
                   border: "1px solid var(--border-color)",
@@ -1836,13 +1880,18 @@ export default function App() {
             </div>
           )}
 
+          {activeTab === "graph" && <KnowledgeGraphViewer token={token} />}
+
+          {activeTab === "automation" && <AutomationManager token={token} />}
+
           {activeTab !== "dashboard" &&
             activeTab !== "chat" &&
             activeTab !== "memory" &&
             activeTab !== "documents" &&
             activeTab !== "notes" &&
             activeTab !== "tasks" &&
-            activeTab !== "settings" && (
+            activeTab !== "settings" &&
+            activeTab !== "graph" && (
               <div
                 style={{
                   display: "flex",
